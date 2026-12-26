@@ -15,9 +15,48 @@
      ============================================================ */
   const ADMIN_EMAIL = 'johnsamuel.g11@gmail.com';
   const ADMIN_KEY   = '11112005';
+  const ADMIN_ACCOUNTS = [
+    { email: 'johnsamuel.g11@gmail.com', key: '11112005' },
+    { email: 'admin@smartev.com',        key: 'admin123' },
+  ];
   const SESSION_KEY = 'smartev_session';
   const SLOTS_KEY   = 'smartev_slots';
   const LOGS_KEY    = 'smartev_global_logs';
+
+  // Common email domain typos caught before login/registration
+  const EMAIL_DOMAIN_TYPOS = {
+    'gmil.com': 'gmail.com',
+    'gmial.com': 'gmail.com',
+    'gmaill.com': 'gmail.com',
+    'gnail.com': 'gmail.com',
+    'gmal.com': 'gmail.com',
+    'gmail.co': 'gmail.com',
+    'gmail.con': 'gmail.com',
+    'hotnail.com': 'hotmail.com',
+    'hotmial.com': 'hotmail.com',
+    'hotmal.com': 'hotmail.com',
+    'yaho.com': 'yahoo.com',
+    'yahooo.com': 'yahoo.com',
+    'yaho.co': 'yahoo.com',
+    'outlok.com': 'outlook.com',
+    'outllok.com': 'outlook.com',
+    'iclod.com': 'icloud.com',
+  };
+
+  function validateEmail(email) {
+    const basicRegex = /^[^\s@]+@[^\s@]+\.[a-zA-Z]{2,}$/;
+    if (!email || !basicRegex.test(email)) {
+      return { valid: false, message: 'Please enter a valid email address (e.g. you@gmail.com).' };
+    }
+    const domain = email.split('@')[1]?.toLowerCase() || '';
+    if (EMAIL_DOMAIN_TYPOS[domain]) {
+      return {
+        valid: false,
+        message: `Possible typo detected in domain "${domain}". Did you mean "${EMAIL_DOMAIN_TYPOS[domain]}"?`,
+      };
+    }
+    return { valid: true, message: '' };
+  }
 
   const DEFAULT_SLOTS = [
     {
@@ -264,6 +303,9 @@
     closeSidebars();
 
     // Render content hooks
+    if (viewId === 'u-vehicle' && session && session.role === 'user') {
+      updateVehicleIdentityCard(getOrCreateUser(session.email));
+    }
     if (viewId === 'u-charging') renderUserCharging();
     if (viewId === 'u-book') {
       renderUserSlotPicker();
@@ -271,6 +313,7 @@
     }
     if (viewId === 'u-history') renderUserHistory();
     if (viewId === 'a-dashboard') { renderAdminDashboard(); initAdminChart(); }
+    if (viewId === 'a-hardware') { updateAdminHardwareMetrics(); }
     if (viewId === 'a-analytics') { initAdminChart(); renderAdminLogs(); }
   }
 
@@ -315,7 +358,15 @@
       e.preventDefault();
       const email = $('uEmail').value.trim().toLowerCase();
       const pass  = $('uPassword').value;
-      if (!email || !pass) return;
+      const emailCheck = validateEmail(email);
+      if (!emailCheck.valid) {
+        $('userLoginError').textContent = emailCheck.message;
+        return;
+      }
+      if (!pass) {
+        $('userLoginError').textContent = 'Please enter your password.';
+        return;
+      }
       const ud = loadUserData(email);
       if (!ud) {
         $('userLoginError').textContent = 'No account found. Click "Register New User" first.';
@@ -337,7 +388,12 @@
     $('btnUserRegister').addEventListener('click', () => {
       const email = $('uEmail').value.trim().toLowerCase();
       const pass  = $('uPassword').value;
-      if (!email || !pass) { $('userLoginError').textContent = 'Fill in both fields to register.'; return; }
+      const emailCheck = validateEmail(email);
+      if (!emailCheck.valid) {
+        $('userLoginError').textContent = emailCheck.message;
+        return;
+      }
+      if (!pass) { $('userLoginError').textContent = 'Please enter a password to register.'; return; }
       if (loadUserData(email)) { $('userLoginError').textContent = 'Account already exists. Please login.'; return; }
       const userData = { email, password: pass, vehicleId: '', model: '', rfid: '', rfidLinked: false, logs: [] };
       saveUserData(email, userData);
@@ -349,10 +405,8 @@
   }
 
   /* ============================================================
-     ADMIN LOGIN — STRICT AUTHENTICATION
-     Admin Email: johnsamuel.g11@gmail.com
-     Security Key: 11112005
-     Reject any other email or key with "Access Denied: Unauthorized Administrator" alert
+     ADMIN LOGIN — AUTHENTICATION
+     Supports configured admin and mock admin@smartev.com / admin123
      ============================================================ */
   if ($('adminLoginForm')) {
     $('adminLoginForm').addEventListener('submit', e => {
@@ -360,7 +414,11 @@
       const email = $('aEmail').value.trim().toLowerCase();
       const key   = $('aKey').value.trim();
 
-      if (email !== ADMIN_EMAIL.toLowerCase() || key !== ADMIN_KEY) {
+      const matched = ADMIN_ACCOUNTS.find(
+        acc => acc.email.toLowerCase() === email && acc.key === key
+      );
+
+      if (!matched) {
         const errorMsg = 'Access Denied: Unauthorized Administrator';
         $('adminLoginError').textContent = errorMsg;
         showToast(errorMsg, 'error');
@@ -369,7 +427,7 @@
       }
 
       $('adminLoginError').textContent = '';
-      session = { role: 'admin', email: ADMIN_EMAIL };
+      session = { role: 'admin', email: matched.email };
       saveSession(session);
       enterAdminPanel();
       showToast('Welcome, Administrator.', 'success');
@@ -399,7 +457,7 @@
       wireNavigation($('adminPanel'), 'a');
       adminNavWired = true;
     }
-    if ($('adminEmailLabel')) $('adminEmailLabel').textContent = ADMIN_EMAIL;
+    if ($('adminEmailLabel')) $('adminEmailLabel').textContent = (session && session.email) || ADMIN_EMAIL;
     switchView('a-dashboard', 'a');
   }
 
@@ -431,6 +489,32 @@
     if ($('regModel'))     $('regModel').value     = ud.model || '';
     if ($('regRfid'))      $('regRfid').value      = ud.rfid || '';
     updateVehicleBadge(ud);
+    updateVehicleIdentityCard(ud);
+  }
+
+  function updateVehicleIdentityCard(ud) {
+    if (!session || session.role !== 'user') return;
+    const emailEl = $('identityEmail');
+    const vidEl   = $('identityVehicleId');
+    const rfidEl  = $('identityRfidUid');
+    const badgeEl = $('identityDetectionBadge');
+    const textEl  = $('identityDetectionText');
+
+    // Strictly scoped to the logged-in user's own email & vehicle
+    if (emailEl) emailEl.textContent = session.email;
+    if (vidEl)   vidEl.textContent   = (ud && ud.vehicleId) ? ud.vehicleId : 'Not Registered';
+    if (rfidEl)  rfidEl.textContent  = (ud && ud.rfid)      ? ud.rfid      : 'Not Linked';
+
+    const detected = slots.some(s => s.occupied && s.userEmail === session.email);
+    if (badgeEl && textEl) {
+      if (detected) {
+        badgeEl.className = 'detection-badge detected';
+        textEl.textContent = 'Detected at Station';
+      } else {
+        badgeEl.className = 'detection-badge waiting';
+        textEl.textContent = 'Waiting for RFID Scan';
+      }
+    }
   }
 
   function updateVehicleBadge(ud) {
@@ -456,6 +540,7 @@
       if (ud.vehicleId && ud.rfid) ud.rfidLinked = true;
       saveUserData(session.email, ud);
       updateVehicleBadge(ud);
+      updateVehicleIdentityCard(ud);
       showToast('Vehicle information saved!', 'success');
     });
   }
@@ -469,6 +554,7 @@
       ud.rfidLinked = true;
       saveUserData(session.email, ud);
       updateVehicleBadge(ud);
+      updateVehicleIdentityCard(ud);
       showToast(`RFID tag ${ud.rfid} linked successfully!`, 'success');
     });
   }
@@ -504,7 +590,7 @@
     // Dynamic Summary Card
     if (uSummary) {
       if (selectedSlot === 3) {
-        uSummary.innerHTML = `Reserving Smart Parking Slot 3 (Parking Only) until <strong>${formattedShort}</strong> (in ${durMins} mins). No charging requested.`;
+        uSummary.innerHTML = `Reserving <strong>Slot 3 (Parking Only)</strong> with <strong>${durMins} min</strong> departure target (at <strong>${formattedShort}</strong>).`;
       } else {
         const socVal = uSocSlider ? uSocSlider.value : 80;
         uSummary.innerHTML = `Requesting wireless charge to <strong>${socVal}%</strong> with departure at <strong>${formattedShort}</strong> (in ${durMins} mins).`;
@@ -629,8 +715,8 @@
       if (isSlot3) btn.classList.add('parking-bay-btn');
 
       const typeBadge = isSlot3
-        ? `<span class="slot-badge-type parking">SMART PARKING ONLY (NO CHARGING)</span><div style="margin-top:2px;"><span class="no-coil-pill">NO CHARGING COIL</span></div>`
-        : `<span class="slot-badge-type charge">EV WIRELESS CHARGING</span>`;
+        ? `<span class="slot-badge-type parking">Parking Only &mdash; No Charger</span>`
+        : `<span class="slot-badge-type charge">Wireless Charging</span>`;
 
       const iconName = isSlot3 ? 'local_parking' : 'directions_car';
       const iconClass = isSlot3 ? 'slot-car-icon slot-parking-only-icon' : 'slot-car-icon';
@@ -729,8 +815,8 @@
         slot.targetSoc = requiredSoc;
         slot.charging  = true;
 
-        // Defaults used as fallback if server is unreachable
-        let powerWatts    = 3300;   // conservative fallback power (W)
+        // Defaults used as fallback if server is unreachable (5V 2A coil range)
+        let powerWatts    = 4.5;
         let priorityScore = parseFloat(
           ((requiredSoc - initialSoc) / durMins * 10).toFixed(2)
         );
@@ -747,7 +833,7 @@
             required_soc:      requiredSoc,
             waiting_time_mins: 5.0,
             departure_minutes: durMins,
-            available_energy:  85.0,
+            available_energy:  8.88,
           };
 
           const response = await fetch('http://127.0.0.1:8000/api/predict_priority', {
@@ -774,6 +860,7 @@
       }
 
       saveSlots();
+      updateVehicleIdentityCard(ud);
 
       const btn = $('userConfirmBooking');
       btn.innerHTML       = '<span class="material-icons-round">check_circle</span> BOOKING CONFIRMED';
@@ -899,6 +986,7 @@
           mySlot.bookedAt = null;
           mySlot.departureTimestamp = null;
           saveSlots();
+          updateVehicleIdentityCard(ud);
           showToast('Parking session completed. Slot 3 is now available.', 'info');
           renderUserCharging();
         });
@@ -1041,8 +1129,8 @@
           card.innerHTML = `
             <div class="slot-card-header parking-only-header">
               <div>
-                <h3>SLOT 3 - SMART PARKING ONLY</h3>
-                <div style="margin-top:3px;"><span class="no-coil-pill">NO CHARGING COIL</span></div>
+                <h3>SLOT 3</h3>
+                <span class="slot-header-badge parking">Parking Only &mdash; No Charger</span>
               </div>
               <span class="status-badge available-badge">AVAILABLE</span>
             </div>
@@ -1055,8 +1143,8 @@
           card.innerHTML = `
             <div class="slot-card-header parking-only-header">
               <div>
-                <h3>SLOT 3 - SMART PARKING ONLY</h3>
-                <div style="margin-top:3px;"><span class="no-coil-pill">NO CHARGING COIL</span></div>
+                <h3>SLOT 3</h3>
+                <span class="slot-header-badge parking">Parking Only &mdash; No Charger</span>
               </div>
               <span class="status-badge on">PARKED</span>
             </div>
@@ -1082,14 +1170,14 @@
           card.innerHTML = `
             <div class="slot-card-header">
               <div>
-                <h3>SLOT ${s.id} - WIRELESS CHARGING</h3>
-                <div style="margin-top:3px;font-size:.68rem;opacity:.8;">${padLabel} &bull; ACTIVE TRANSMITTER COIL</div>
+                <h3>SLOT ${s.id}</h3>
+                <span class="slot-header-badge charge">Wireless Charging</span>
               </div>
               <span class="status-badge available-badge">AVAILABLE</span>
             </div>
             <div class="slot-card-body available-body">
               <span class="material-icons-round empty-slot-icon">bolt</span>
-              <p>Wireless Charging Slot is available for booking.</p>
+              <p>${padLabel} &bull; Wireless Charging Slot is available for booking.</p>
             </div>`;
         } else {
           if (s.charging && s.soc < 30) card.classList.add('slot-active-card');
@@ -1118,8 +1206,8 @@
           card.innerHTML = `
             <div class="slot-card-header">
               <div>
-                <h3>SLOT ${s.id} - WIRELESS CHARGING</h3>
-                <div style="margin-top:3px;font-size:.68rem;opacity:.8;">${padLabel} &bull; ACTIVE TRANSMITTER COIL</div>
+                <h3>SLOT ${s.id}</h3>
+                <span class="slot-header-badge charge">Wireless Charging</span>
               </div>
               <span class="status-badge ${statusClass}">${statusText}</span>
             </div>
@@ -1165,6 +1253,45 @@
 
     if ($('adminMetricSlots')) $('adminMetricSlots').textContent = `${availCount} / 3`;
     if ($('adminMetricPower')) $('adminMetricPower').textContent = `${totalPower.toFixed(1)} W`;
+    updateAdminHardwareMetrics();
+  }
+
+  /* Sync INA219 / Wireless Pad electrical placeholders (V, mA, W) */
+  function updateAdminHardwareMetrics() {
+    const s1 = slots[0];
+    const s2 = slots[1];
+    const p1 = (s1 && s1.charging) ? s1.power : 0;
+    const p2 = (s2 && s2.charging) ? s2.power : 0;
+
+    // Wireless Pad A (5V TX coil)
+    const padAV = 5.0;
+    const padAmA = Math.round((p1 / padAV) * 1000);
+    if ($('hwPadAVoltage')) $('hwPadAVoltage').textContent = `${padAV.toFixed(1)} V`;
+    if ($('hwPadACurrent')) $('hwPadACurrent').textContent = `${padAmA} mA`;
+    if ($('hwPadAPower'))   $('hwPadAPower').textContent   = `${p1.toFixed(1)} W`;
+
+    // Wireless Pad B (5V TX coil)
+    const padBV = 5.0;
+    const padBmA = Math.round((p2 / padBV) * 1000);
+    if ($('hwPadBVoltage')) $('hwPadBVoltage').textContent = `${padBV.toFixed(1)} V`;
+    if ($('hwPadBCurrent')) $('hwPadBCurrent').textContent = `${padBmA} mA`;
+    if ($('hwPadBPower'))   $('hwPadBPower').textContent   = `${p2.toFixed(1)} W`;
+
+    // Car 1 ESP32 + INA219 (3.7V 1200mAh Li-ion)
+    const car1V = (s1 && s1.occupied) ? (3.5 + (s1.soc / 100) * 0.7) : 3.7;
+    const car1mA = Math.round((p1 / car1V) * 1000);
+    if ($('hwCar1Voltage')) $('hwCar1Voltage').textContent = `${car1V.toFixed(1)} V`;
+    if ($('hwCar1Current')) $('hwCar1Current').textContent = `${car1mA} mA`;
+    if ($('hwCar1Power'))   $('hwCar1Power').textContent   = `${p1.toFixed(1)} W`;
+    if ($('hwCar1Status'))  $('hwCar1Status').textContent  = (s1 && s1.occupied && s1.evId) ? `Online • ${s1.evId}` : 'Online • EV_CAR_01';
+
+    // Car 2 ESP32 + INA219 (3.7V 1200mAh Li-ion)
+    const car2V = (s2 && s2.occupied) ? (3.5 + (s2.soc / 100) * 0.7) : 3.7;
+    const car2mA = Math.round((p2 / car2V) * 1000);
+    if ($('hwCar2Voltage')) $('hwCar2Voltage').textContent = `${car2V.toFixed(1)} V`;
+    if ($('hwCar2Current')) $('hwCar2Current').textContent = `${car2mA} mA`;
+    if ($('hwCar2Power'))   $('hwCar2Power').textContent   = `${p2.toFixed(1)} W`;
+    if ($('hwCar2Status'))  $('hwCar2Status').textContent  = (s2 && s2.occupied && s2.evId) ? `Online • ${s2.evId}` : 'Online • EV_CAR_02';
   }
 
   // Emergency stop all — halts charging on Slot 1 and Slot 2
@@ -1197,24 +1324,23 @@
 
   /* ============================================================
      ADMIN — POWER CHART
-     Lock Slot 3 flat at 0.0 W across all intervals
-     Focus lines on Slot 1 (Pad A) and Slot 2 (Pad B)
+     Plots only Slot 1 (Wireless Pad A) and Slot 2 (Wireless Pad B)
+     Slot 3 has no wireless TX coil and is excluded from the chart
      ============================================================ */
   function initAdminChart() {
     if (powerChart) return;
     const ctx = $('adminPowerChart');
     if (!ctx) return;
-    const labels = []; const d1 = []; const d2 = []; const d3 = [];
-    for (let i = 10; i >= 0; i--) { labels.push(`-${i * 2}s`); d1.push(0); d2.push(0); d3.push(0); }
+    const labels = []; const d1 = []; const d2 = [];
+    for (let i = 10; i >= 0; i--) { labels.push(`-${i * 2}s`); d1.push(0); d2.push(0); }
 
     powerChart = new Chart(ctx, {
       type: 'line',
       data: {
         labels,
         datasets: [
-          { label:'Slot 1 (Wireless Pad A)', data:d1, borderColor:'#8B4513', backgroundColor:'rgba(139,69,19,.08)', pointBackgroundColor:'#8B4513', pointBorderColor:'#FFF', pointBorderWidth:2, pointRadius:4, borderWidth:2.5, fill:true, tension:.4 },
-          { label:'Slot 2 (Wireless Pad B)', data:d2, borderColor:'#A0522D', backgroundColor:'rgba(160,82,45,.08)', pointBackgroundColor:'#A0522D', pointBorderColor:'#FFF', pointBorderWidth:2, pointRadius:4, borderWidth:2.5, fill:true, tension:.4 },
-          { label:'Slot 3 (Parking Only - Flat 0.0W)', data:d3, borderColor:'#B8A899', backgroundColor:'transparent', pointBackgroundColor:'#B8A899', pointBorderColor:'#FFF', pointBorderWidth:1, pointRadius:2, borderWidth:1.5, fill:false, tension:0, borderDash:[5,5] },
+          { label:'Slot 1', data:d1, borderColor:'#8B4513', backgroundColor:'rgba(139,69,19,.08)', pointBackgroundColor:'#8B4513', pointBorderColor:'#FFF', pointBorderWidth:2, pointRadius:4, borderWidth:2.5, fill:true, tension:.4 },
+          { label:'Slot 2', data:d2, borderColor:'#A0522D', backgroundColor:'rgba(160,82,45,.08)', pointBackgroundColor:'#A0522D', pointBorderColor:'#FFF', pointBorderWidth:2, pointRadius:4, borderWidth:2.5, fill:true, tension:.4 },
         ],
       },
       options: {
@@ -1237,11 +1363,9 @@
     const now = new Date();
     const lbl = `${now.getMinutes()}:${String(now.getSeconds()).padStart(2,'0')}`;
     powerChart.data.labels.push(lbl);
-    // Slot 1 and Slot 2 report live wireless charging power
+    // Plot only Slot 1 and Slot 2 wireless charging power (W)
     powerChart.data.datasets[0].data.push(slots[0] && slots[0].charging ? slots[0].power : 0);
     powerChart.data.datasets[1].data.push(slots[1] && slots[1].charging ? slots[1].power : 0);
-    // Slot 3 is strictly flat 0.0 W
-    powerChart.data.datasets[2].data.push(0);
 
     if (powerChart.data.labels.length > 22) {
       powerChart.data.labels.shift();
@@ -1441,6 +1565,7 @@
     });
     if ($('adminMetricSlots')) $('adminMetricSlots').textContent = `${availCount} / 3`;
     if ($('adminMetricPower')) $('adminMetricPower').textContent = `${totalPower.toFixed(1)} W`;
+    updateAdminHardwareMetrics();
   }
 
   /* ============================================================
@@ -1448,11 +1573,11 @@
      ============================================================ */
   const alertPool = [
     { msg:'Dynamic power reallocation completed for Pad A & B', cls:'info-alert',     icon:'info' },
-    { msg:'Wireless pad efficiency at 96% on active slots',      cls:'success-alert',  icon:'check_circle' },
-    { msg:'Slot 3 vehicle presence detected by ultrasonic sensor', cls:'info-alert',     icon:'sensors' },
+    { msg:'INA219 voltage & current readings nominal on Car 1 & Car 2', cls:'success-alert', icon:'check_circle' },
+    { msg:'Slot 3 vehicle presence detected by IR obstacle sensor', cls:'info-alert',     icon:'sensors' },
     { msg:'AI model recalculated priority scores for charging EV',cls:'priority-alert', icon:'priority_high' },
-    { msg:'RFID authentication verified on smart gateway',       cls:'success-alert',  icon:'check_circle' },
-    { msg:'Wireless transmitter coil thermals normal (Slot 1 & 2)', cls:'info-alert',   icon:'info' },
+    { msg:'RC522 13.56MHz RFID check verified on Station ESP32', cls:'success-alert',  icon:'check_circle' },
+    { msg:'Wireless transmitter coils active on Slot 1 & Slot 2', cls:'info-alert',   icon:'info' },
   ];
 
   setInterval(() => {

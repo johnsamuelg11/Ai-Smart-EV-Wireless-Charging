@@ -30,7 +30,12 @@ if os.path.exists(MODEL_PATH):
 else:
     print(f"[WARNING] {MODEL_PATH} not found! Ensure it is in the same folder as main.py.")
 
-# 2. Simulated Database & Active Slot State
+# 2. Hardware Battery Constant — 2× 3.7 V, 1200 mAh Li-ion cells
+#    Available Energy (Wh) = 2 × 3.7 V × 1.2 Ah = 8.88 Wh
+#    This is the fixed physical capacity of the ESP32 prototype battery pack.
+HARDWARE_AVAILABLE_ENERGY_WH: float = 8.88
+
+# 3. Simulated Database & Active Slot State
 VEHICLE_RFID_DB = {
     "A3 7B 21 9C": {"ev_id": "EV-01", "model": "Prototype Car 1 (3.7V Li-ion)"},
     "B4 19 55 2A": {"ev_id": "EV-02", "model": "Prototype Car 2 (3.7V Li-ion)"},
@@ -43,7 +48,7 @@ SLOTS_STATE: Dict[int, dict] = {
     3: {"slot_id": 3, "type": "SMART_PARKING_ONLY", "occupied": False, "data": None}
 }
 
-# 3. Request Schemas
+# 4. Request Schemas
 class PriorityRequest(BaseModel):
     slot_id: int
     ev_id: str = "EV-01"
@@ -52,7 +57,9 @@ class PriorityRequest(BaseModel):
     required_soc: Optional[float] = 80.0
     waiting_time_mins: float = 0.0
     departure_minutes: float = 60.0
-    available_energy: float = 85.0
+    # Field kept for API compatibility; the endpoint always overrides this
+    # with HARDWARE_AVAILABLE_ENERGY_WH (8.88 Wh) to match the physical battery pack.
+    available_energy: float = 8.88
 
 def get_priority_tier(score: float) -> str:
     if score >= 80:
@@ -63,7 +70,7 @@ def get_priority_tier(score: float) -> str:
         return "MEDIUM"
     return "LOW"
 
-# 4. API Endpoints
+# 5. API Endpoints
 @app.get("/")
 def health_check():
     return {
@@ -100,13 +107,19 @@ def predict_priority(req: PriorityRequest):
     req_soc = req.required_soc if req.required_soc is not None else 80.0
     charging_demand = max(0.0, req_soc - req.current_soc)
 
+    # Override available_energy with the prototype's measured hardware value.
+    # 2× 3.7 V, 1200 mAh Li-ion cells → 8.88 Wh total capacity.
+    # This ensures the Random Forest model always evaluates priority against the
+    # actual physical battery pack, ignoring any placeholder sent by the client.
+    available_energy = HARDWARE_AVAILABLE_ENERGY_WH
+
     features = pd.DataFrame([{
         "SOC": req.current_soc,
         "Waiting_Time": req.waiting_time_mins,
         "Required_SOC": req_soc,
         "Departure_Minutes": req.departure_minutes,
         "Charging_Demand": charging_demand,
-        "Available_Energy": req.available_energy
+        "Available_Energy": available_energy
     }])
 
     predicted_score = float(rf_model.predict(features)[0])
@@ -122,6 +135,7 @@ def predict_priority(req: PriorityRequest):
         "required_soc": req_soc,
         "charging_demand": round(charging_demand, 2),
         "departure_minutes": req.departure_minutes,
+        "available_energy_wh": available_energy,
         "priority_score": predicted_score,
         "priority_level": level,
         "coil_relay": "ON",

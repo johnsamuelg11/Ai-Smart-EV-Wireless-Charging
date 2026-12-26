@@ -56,7 +56,7 @@
       </div>
       <h2 class="gate-title sm">User Access</h2>
       <p class="gate-sub">Login with your email or register a new account</p>
-      <form id="userLoginForm" autocomplete="off">
+      <form id="userLoginForm" autocomplete="off" novalidate>
         <div class="form-group">
           <label for="uEmail">Email Address</label>
           <div class="input-wrap">
@@ -181,6 +181,37 @@
               <p>Register or manage your EV and RFID tag</p>
             </div>
           </div>
+          <!-- Vehicle Identity Card (Logged-in User Only) -->
+          <div class="card vehicle-identity-card" id="vehicleIdentityCard">
+            <div class="identity-header">
+              <div class="identity-title-wrap">
+                <span class="material-icons-round identity-icon">badge</span>
+                <div>
+                  <h3>Vehicle Identity &amp; RFID Link</h3>
+                  <p>Private to your account &bull; 13.56MHz RC522 station pairing</p>
+                </div>
+              </div>
+              <span class="detection-badge waiting" id="identityDetectionBadge">
+                <span class="detection-dot"></span>
+                <span id="identityDetectionText">Waiting for RFID Scan</span>
+              </span>
+            </div>
+            <div class="identity-grid">
+              <div class="identity-item">
+                <span class="identity-label"><span class="material-icons-round">mail</span> Owner Email</span>
+                <span class="identity-value" id="identityEmail">—</span>
+              </div>
+              <div class="identity-item">
+                <span class="identity-label"><span class="material-icons-round">directions_car</span> Vehicle Name / ID</span>
+                <span class="identity-value" id="identityVehicleId">Not Registered</span>
+              </div>
+              <div class="identity-item">
+                <span class="identity-label"><span class="material-icons-round">nfc</span> Linked RFID Tag UID (13.56MHz)</span>
+                <span class="identity-value identity-uid" id="identityRfidUid">Not Linked</span>
+              </div>
+            </div>
+          </div>
+
           <div class="card vehicle-reg-card">
             <div class="vehicle-image-wrap">
               <img src="assets/ev-car.jpg" alt="Electric Vehicle" class="vehicle-img" />
@@ -191,7 +222,7 @@
                 <div class="form-group compact">
                   <label for="regVehicleId">Vehicle ID</label>
                   <div class="input-wrap"><span class="material-icons-round input-icon">tag</span><input type="text"
-                      id="regVehicleId" placeholder="e.g. EV-03" /></div>
+                      id="regVehicleId" placeholder="e.g. EV_CAR_01" /></div>
                 </div>
                 <div class="form-group compact">
                   <label for="regModel">Model / Type</label>
@@ -203,7 +234,7 @@
                 <label for="regRfid">RFID Tag</label>
                 <div class="input-wrap rfid-wrap">
                   <span class="material-icons-round input-icon">contactless</span>
-                  <input type="text" id="regRfid" placeholder="e.g. RFID-03" />
+                  <input type="text" id="regRfid" placeholder="e.g. A3:B4:C5:D6" />
                   <span class="rfid-status" id="rfidStatusBadge">Inactive</span>
                 </div>
               </div>
@@ -270,8 +301,8 @@
               <div class="soc-notice-box" id="userSocNoticeBox" style="display:none;">
                 <span class="material-icons-round">info</span>
                 <div>
-                  <strong>Standard Parking Bay (No Charging Coil Available)</strong>
-                  <p>Notice: Slot 3 is a standard smart parking bay without a wireless charging coil.</p>
+                  <strong>Parking Only &mdash; No Charger</strong>
+                  <p>Slot 3 is a smart parking bay without a wireless charging coil. Target SOC is not required for this reservation.</p>
                 </div>
               </div>
             </div>
@@ -436,7 +467,7 @@
             <span class="material-icons-round section-icon">memory</span>
             <div>
               <h2>Hardware Status</h2>
-              <p>Monitor charging pads, RFID readers, and sensor arrays</p>
+              <p>Monitor wireless TX pads, RC522 RFID reader, and 3-ESP32 INA219 nodes</p>
             </div>
           </div>
           <div class="hardware-grid">
@@ -444,31 +475,70 @@
               <span class="material-icons-round hw-icon online">sensors</span>
               <h4>Wireless Pad A</h4>
               <span class="hw-status online">Online &bull; Slot 1</span>
-              <p>Temp: 42°C &bull; Efficiency: 94%</p>
+              <div class="hw-metrics">
+                <div class="hw-metric"><span class="hw-metric-label">Voltage</span><span class="hw-metric-val" id="hwPadAVoltage">5.0 V</span></div>
+                <div class="hw-metric"><span class="hw-metric-label">Current</span><span class="hw-metric-val" id="hwPadACurrent">0 mA</span></div>
+                <div class="hw-metric"><span class="hw-metric-label">Power</span><span class="hw-metric-val" id="hwPadAPower">0.0 W</span></div>
+              </div>
+              <p class="hw-note">5V 2A TX Coil &bull; Wireless Charging</p>
             </div>
             <div class="card hw-card">
               <span class="material-icons-round hw-icon online">sensors</span>
               <h4>Wireless Pad B</h4>
               <span class="hw-status online">Online &bull; Slot 2</span>
-              <p>Temp: 38°C &bull; Efficiency: 96%</p>
+              <div class="hw-metrics">
+                <div class="hw-metric"><span class="hw-metric-label">Voltage</span><span class="hw-metric-val" id="hwPadBVoltage">5.0 V</span></div>
+                <div class="hw-metric"><span class="hw-metric-label">Current</span><span class="hw-metric-val" id="hwPadBCurrent">0 mA</span></div>
+                <div class="hw-metric"><span class="hw-metric-label">Power</span><span class="hw-metric-val" id="hwPadBPower">0.0 W</span></div>
+              </div>
+              <p class="hw-note">5V 2A TX Coil &bull; Wireless Charging</p>
             </div>
             <div class="card hw-card hw-card-sensor">
               <span class="material-icons-round hw-icon online">radar</span>
-              <h4>Ultrasonic Detector</h4>
+              <h4>IR Obstacle Sensor (Slot 3)</h4>
               <span class="hw-status online">Online &bull; Slot 3</span>
-              <p>Vehicle Presence Sensor &bull; No Coil</p>
+              <p class="hw-note">Parking Only &mdash; No Charger</p>
+              <p>IR Presence Detection &bull; Parking Only &bull; No TX Coil</p>
             </div>
             <div class="card hw-card">
               <span class="material-icons-round hw-icon online">contactless</span>
-              <h4>RFID Reader</h4>
-              <span class="hw-status online">Online</span>
-              <p>Tags Detected: 3 &bull; Uptime: 99.8%</p>
+              <h4>RFID Reader (RC522 13.56MHz)</h4>
+              <span class="hw-status online">Online &bull; Station Gate</span>
+              <p class="hw-note">SPI Interface &bull; 3.3V Logic</p>
+              <p>Tags Configured: 2 &bull; Standby Ready</p>
             </div>
             <div class="card hw-card">
-              <span class="material-icons-round hw-icon warning">router</span>
-              <h4>ESP32 Gateway</h4>
-              <span class="hw-status warning">Warning</span>
-              <p>Signal: -68 dBm &bull; Reconnecting…</p>
+              <span class="material-icons-round hw-icon online">router</span>
+              <h4>Station ESP32</h4>
+              <span class="hw-status online">Online &bull; Main Controller</span>
+              <div class="hw-metrics">
+                <div class="hw-metric"><span class="hw-metric-label">Voltage</span><span class="hw-metric-val">5.0 V</span></div>
+                <div class="hw-metric"><span class="hw-metric-label">Current</span><span class="hw-metric-val">140 mA</span></div>
+                <div class="hw-metric"><span class="hw-metric-label">Power</span><span class="hw-metric-val">0.7 W</span></div>
+              </div>
+              <p class="hw-note">Wi-Fi: -62 dBm &bull; 3x IR Sensors &bull; 2x Relays</p>
+            </div>
+            <div class="card hw-card">
+              <span class="material-icons-round hw-icon online">electric_car</span>
+              <h4>Car 1 ESP32 + INA219</h4>
+              <span class="hw-status online" id="hwCar1Status">Online &bull; EV_CAR_01</span>
+              <div class="hw-metrics">
+                <div class="hw-metric"><span class="hw-metric-label">Voltage</span><span class="hw-metric-val" id="hwCar1Voltage">3.7 V</span></div>
+                <div class="hw-metric"><span class="hw-metric-label">Current</span><span class="hw-metric-val" id="hwCar1Current">0 mA</span></div>
+                <div class="hw-metric"><span class="hw-metric-label">Power</span><span class="hw-metric-val" id="hwCar1Power">0.0 W</span></div>
+              </div>
+              <p class="hw-note">3.7V 1200mAh Li-ion &bull; I2C Sensor</p>
+            </div>
+            <div class="card hw-card">
+              <span class="material-icons-round hw-icon online">electric_car</span>
+              <h4>Car 2 ESP32 + INA219</h4>
+              <span class="hw-status online" id="hwCar2Status">Online &bull; EV_CAR_02</span>
+              <div class="hw-metrics">
+                <div class="hw-metric"><span class="hw-metric-label">Voltage</span><span class="hw-metric-val" id="hwCar2Voltage">3.7 V</span></div>
+                <div class="hw-metric"><span class="hw-metric-label">Current</span><span class="hw-metric-val" id="hwCar2Current">0 mA</span></div>
+                <div class="hw-metric"><span class="hw-metric-label">Power</span><span class="hw-metric-val" id="hwCar2Power">0.0 W</span></div>
+              </div>
+              <p class="hw-note">3.7V 1200mAh Li-ion &bull; I2C Sensor</p>
             </div>
           </div>
         </div>

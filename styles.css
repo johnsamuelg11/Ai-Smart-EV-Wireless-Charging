@@ -845,3 +845,192 @@ a{color:var(--c-secondary);text-decoration:none}
   user-select: none;
 }
 
+/* ============================================================
+   SLOT HEADER BADGES (Admin Dark Headers)
+   ============================================================ */
+.slot-header-badge {
+  display: inline-block;
+  margin-top: 4px;
+  padding: 2px 9px;
+  border-radius: 12px;
+  font-size: 0.63rem;
+  font-weight: 800;
+  letter-spacing: 0.4px;
+  text-transform: uppercase;
+}
+.slot-header-badge.charge {
+  background: rgba(222, 184, 135, 0.2);
+  color: var(--c-accent);
+  border: 1px solid rgba(222, 184, 135, 0.4);
+}
+.slot-header-badge.parking {
+  background: rgba(255, 255, 255, 0.12);
+  color: #E8DDD2;
+  border: 1px solid rgba(232, 221, 210, 0.35);
+}
+
+/* ============================================================
+   HARDWARE ELECTRICAL METRICS (Voltage / Current / Power)
+   ============================================================ */
+.hardware-grid {
+  grid-template-columns: repeat(auto-fill, minmax(245px, 1fr));
+}
+.hw-metrics {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+  margin: 12px 0 8px;
+  padding: 10px 8px;
+  background: var(--c-bg);
+  border: 1px solid var(--c-border);
+  border-radius: var(--radius-sm);
+}
+.hw-metric {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+}
+.hw-metric-label {
+  font-size: 0.62rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.4px;
+  color: var(--c-text-muted);
+}
+.hw-metric-val {
+  font-size: 0.82rem;
+  font-weight: 800;
+  color: var(--c-primary);
+  font-variant-numeric: tabular-nums;
+}
+.hw-note {
+  font-size: 0.76rem;
+  font-weight: 600;
+  color: var(--c-text-muted);
+  margin-top: 6px;
+}
+
+/* ============================================================
+   USER VEHICLE IDENTITY CARD (Email-to-RFID Mapping)
+   ============================================================ */
+.vehicle-identity-card {
+  background: linear-gradient(135deg, #FFFFFF 0%, #FAF5EE 100%);
+  border: 1.5px solid var(--c-accent);
+  padding: 20px 22px;
+}
+.identity-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+  padding-bottom: 14px;
+  margin-bottom: 16px;
+  border-bottom: 1px solid var(--c-border);
+}
+.identity-title-wrap {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.identity-icon {
+  font-size: 28px;
+  color: var(--c-primary);
+  background: rgba(139, 69, 19, 0.1);
+  width: 46px;
+  height: 46px;
+  border-radius: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.identity-title-wrap h3 {
+  font-size: 1rem;
+  font-weight: 800;
+  color: var(--c-primary);
+  margin: 0;
+}
+.identity-title-wrap p {
+  font-size: 0.76rem;
+  color: var(--c-text-muted);
+  margin: 2px 0 0;
+}
+.identity-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 14px;
+}
+.identity-item {
+  background: var(--c-bg);
+  border: 1px solid var(--c-border);
+  border-radius: var(--radius-sm);
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.identity-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 0.68rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.4px;
+  color: var(--c-text-muted);
+}
+.identity-label .material-icons-round {
+  font-size: 15px;
+  color: var(--c-secondary);
+}
+.identity-value {
+  font-size: 0.92rem;
+  font-weight: 700;
+  color: var(--c-text);
+  word-break: break-word;
+}
+.identity-uid {
+  font-family: monospace;
+  font-size: 0.98rem;
+  letter-spacing: 0.8px;
+  color: var(--c-primary);
+}
+.detection-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 14px;
+  border-radius: 20px;
+  font-size: 0.75rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.detection-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+.detection-badge.waiting {
+  background: rgba(139, 69, 19, 0.08);
+  border: 1px solid rgba(139, 69, 19, 0.25);
+  color: var(--c-secondary);
+}
+.detection-badge.waiting .detection-dot {
+  background: var(--c-gold);
+}
+.detection-badge.detected {
+  background: rgba(46, 125, 50, 0.12);
+  border: 1px solid rgba(46, 125, 50, 0.35);
+  color: var(--c-green);
+}
+.detection-badge.detected .detection-dot {
+  background: var(--c-green);
+  animation: live-pulse 1.5s infinite;
+}
+@media (max-width: 768px) {
+  .identity-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
